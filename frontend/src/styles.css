@@ -1316,3 +1316,40 @@ button:disabled { cursor: not-allowed; }
 [data-language="bn"] .language-picker button { font-family: 'DM Sans', 'Hind Siliguri', sans-serif; }
 @media (max-width: 850px) {
 }
+
+
+/* Email OTP password recovery */
+.password-reset-link {
+  justify-self: end;
+  border: 0;
+  padding: 0 2px;
+  background: transparent;
+  color: #f2c66d;
+  font-size: 10px;
+  font-weight: 600;
+  text-align: right;
+  cursor: pointer;
+}
+.password-reset-link:hover,
+.password-reset-secondary:hover { text-decoration: underline; }
+.password-reset-panel { display: grid; gap: 16px; }
+.password-reset-heading { margin: 2px 0 4px; }
+.password-reset-heading .section-kicker { color: #f18aa5; }
+.password-reset-heading h2 { margin-top: 8px; }
+.password-reset-hint {
+  color: #a8b7cc;
+  font-size: 11px;
+  line-height: 1.7;
+  margin: 0 0 2px;
+}
+.password-reset-hint strong { color: #e8edf5; overflow-wrap: anywhere; }
+.password-reset-secondary {
+  justify-self: start;
+  color: #f2c66d;
+  margin-top: 2px;
+}
+.password-reset-message { color: #8de0c2; line-height: 1.7; }
+@media (max-width: 480px) {
+  .password-reset-panel { gap: 13px; }
+  .password-reset-hint { font-size: 10px; }
+}
