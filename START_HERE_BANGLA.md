@@ -76,6 +76,31 @@ Terminal-এ যে URL দেখাবে (সাধারণত http://localho
 
 .env কখনো GitHub-এ push কোরো না। নতুন machine setup-এর জন্য backend/.env.example reference হিসেবে ব্যবহার করো; নিজের random SECRET_KEY তৈরি করে বসাতে হবে।
 
+## ৫) Forgot Password: Email OTP চালু করা
+
+Login page-এ **Forgot password?** চাপলে email OTP flow চালু হবে। এটি কাজ করার জন্য SMTP email configuration লাগবে।
+
+1. `backend/.env` ফাইল VS Code-এ খোলো। আগের `SECRET_KEY`, admin email বা admin password মুছবে না।
+2. নিচের SMTP settings নিজের email provider অনুযায়ী যোগ করো। Gmail ব্যবহার করলে Google Account-এ 2-Step Verification চালু করে একটি App Password তৈরি করতে হবে। Normal Gmail password ব্যবহার করবে না।
+
+```ini
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USERNAME=your-email@gmail.com
+SMTP_PASSWORD=your-google-app-password
+SMTP_FROM_EMAIL=your-email@gmail.com
+SMTP_USE_TLS=true
+SMTP_USE_SSL=false
+OTP_EXPIRY_MINUTES=10
+OTP_RESEND_COOLDOWN_SECONDS=60
+```
+
+3. `SMTP_PASSWORD`-এ App Password বসাবে; এই value কাউকে পাঠাবে না এবং GitHub-এ commit করবে না।
+4. Backend terminal-এ `Ctrl + C` দিয়ে server বন্ধ করে আবার `uvicorn app.main:app --reload` চালাও।
+5. Website reload করে **Forgot password?** চাপো। Email দাও, inbox/spam থেকে ৬ সংখ্যার OTP নাও, verify করো, তারপর নতুন password set করো।
+
+OTP default-ভাবে ১০ মিনিটে expire হয়, সর্বোচ্চ ৫ বার ভুল code দেওয়া যায় এবং code একবারই ব্যবহার করা যায়। Email service configure না থাকলে Forgot Password request সফল হবে না।
+
 ## ৫) নতুন feature কীভাবে check করবে
 
 1. **Check backend** চাপো; Connected দেখানো উচিত।
@@ -93,6 +118,9 @@ Terminal-এ যে URL দেখাবে (সাধারণত http://localho
 
 - `POST /api/auth/register` — account তৈরি
 - `POST /api/auth/login` — login / JWT
+- `POST /api/auth/forgot-password` — reset OTP email request
+- `POST /api/auth/verify-reset-otp` — verify reset OTP
+- `POST /api/auth/reset-password` — set new password with verified reset token
 - `GET /api/auth/me` — current user
 - `GET /api/lawyers` — lawyer directory search/filter
 - `GET /api/lawyers/{lawyer_id}` — একটি profile
