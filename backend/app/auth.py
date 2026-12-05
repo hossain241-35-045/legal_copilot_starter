@@ -90,6 +90,7 @@ class VerifyResetOTPRequest(BaseModel):
 
 class ResetPasswordRequest(BaseModel):
     email: EmailStr
+    reset_token: str = Field(min_length=20, max_length=2048)
     new_password: str = Field(min_length=8, max_length=128)
 
     @field_validator("email")
@@ -358,7 +359,21 @@ def verify_password_reset_otp(
         record.verified_at = now
         db.commit()
 
-    return {"message": "Email verified. You can now set a new password."}
+    reset_token = jwt.encode(
+        {
+            "sub": request.email,
+            "purpose": "password_reset",
+            "otp_id": record.id,
+            "iat": now,
+            "exp": now + timedelta(minutes=5),
+        },
+        SECRET_KEY,
+        algorithm="HS256",
+    )
+    return {
+        "message": "Email verified. You can now set a new password.",
+        "reset_token": reset_token,
+    }
 
 
 # ---------- Set a new password after OTP verification ----------
@@ -368,10 +383,26 @@ def reset_password(
     request: ResetPasswordRequest,
     db: Session = Depends(get_db),
 ):
-    record = _latest_reset_record(db, request.email)
     now = _utc_now()
+    try:
+        token_payload = jwt.decode(
+            request.reset_token,
+            SECRET_KEY,
+            algorithms=["HS256"],
+        )
+        if token_payload.get("purpose") != "password_reset" or token_payload.get("sub") != request.email:
+            raise ValueError("Invalid reset token purpose or email.")
+        otp_record_id = int(token_payload.get("otp_id", 0))
+    except (jwt.PyJWTError, ValueError, TypeError):
+        raise HTTPException(
+            status_code=400,
+            detail="The password-reset session is invalid or expired. Verify your email code again.",
+        )
+
+    record = db.get(PasswordResetOTP, otp_record_id)
     if (
         record is None
+        or record.email != request.email
         or record.verified_at is None
         or record.used_at is not None
         or record.failed_attempts >= MAX_OTP_ATTEMPTS
