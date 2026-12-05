@@ -1,6 +1,13 @@
-
 from __future__ import annotations
 
+import hashlib
+import hmac
+import os
+import secrets
+import smtplib
+import ssl
+from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
 from typing import Literal
 
 import jwt
@@ -12,8 +19,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import User
+from app.models import PasswordResetOTP, User
 from app.security import (
+    SECRET_KEY,
     create_access_token,
     decode_access_token,
     hash_password,
@@ -23,6 +31,11 @@ from app.security import (
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 
 bearer_scheme = HTTPBearer(auto_error=False)
+PASSWORD_RESET_GENERIC_MESSAGE = (
+    "If an active account exists for this email, a password-reset code has been sent."
+)
+INVALID_OTP_MESSAGE = "The verification code is invalid or expired. Request a new code and try again."
+MAX_OTP_ATTEMPTS = 5
 
 
 # ---------- Request and response models ----------
@@ -56,6 +69,35 @@ class LoginRequest(BaseModel):
         return value.strip().lower()
 
 
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        return value.strip().lower()
+
+
+class VerifyResetOTPRequest(BaseModel):
+    email: EmailStr
+    otp: str = Field(min_length=6, max_length=6, pattern=r"^[0-9]{6}$")
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        return value.strip().lower()
+
+
+class ResetPasswordRequest(BaseModel):
+    email: EmailStr
+    new_password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        return value.strip().lower()
+
+
 class UserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -70,6 +112,114 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: UserResponse
+
+
+# ---------- Password reset helpers ----------
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _as_utc(value: datetime) -> datetime:
+    # SQLite may return timezone-aware columns as naive datetimes.
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+
+
+def _positive_env_int(name: str, default: int, maximum: int) -> int:
+    try:
+        value = int(os.getenv(name, str(default)))
+    except (TypeError, ValueError):
+        value = default
+    return max(1, min(value, maximum))
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    value = os.getenv(name)
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _smtp_configuration() -> dict:
+    host = os.getenv("SMTP_HOST", "").strip()
+    username = os.getenv("SMTP_USERNAME", "").strip()
+    password = os.getenv("SMTP_PASSWORD", "")
+    from_email = os.getenv("SMTP_FROM_EMAIL", "").strip() or username
+    if not host or not from_email:
+        raise RuntimeError("SMTP_HOST and SMTP_FROM_EMAIL must be configured.")
+    if username and not password:
+        raise RuntimeError("SMTP_PASSWORD is required when SMTP_USERNAME is configured.")
+    use_ssl = _env_bool("SMTP_USE_SSL", False)
+    use_tls = _env_bool("SMTP_USE_TLS", True)
+    if not use_ssl and not use_tls:
+        raise RuntimeError("SMTP must use TLS or SSL.")
+    try:
+        port = int(os.getenv("SMTP_PORT", "465" if use_ssl else "587"))
+    except ValueError as exc:
+        raise RuntimeError("SMTP_PORT must be a valid port number.") from exc
+    if not 1 <= port <= 65535:
+        raise RuntimeError("SMTP_PORT must be between 1 and 65535.")
+    return {
+        "host": host,
+        "port": port,
+        "username": username,
+        "password": password,
+        "from_email": from_email,
+        "use_ssl": use_ssl,
+        "use_tls": use_tls,
+    }
+
+
+def _otp_digest(email: str, otp: str) -> str:
+    message = f"{email}:{otp}".encode("utf-8")
+    return hmac.new(SECRET_KEY.encode("utf-8"), message, hashlib.sha256).hexdigest()
+
+
+def send_password_reset_email(to_email: str, full_name: str, otp: str) -> None:
+    """Send a one-time password-reset code using configured SMTP credentials."""
+    config = _smtp_configuration()
+    expiry_minutes = _positive_env_int("OTP_EXPIRY_MINUTES", 10, 30)
+
+    message = EmailMessage()
+    message["Subject"] = "Your Legal Copilot password reset code"
+    message["From"] = config["from_email"]
+    message["To"] = to_email
+    message.set_content(
+        f"Hello {full_name},\n\n"
+        f"Your Legal Copilot password-reset code is: {otp}\n\n"
+        f"This code expires in {expiry_minutes} minutes and can be used only once. "
+        "You have a limited number of attempts to enter it.\n\n"
+        "If you did not request a password reset, you can ignore this email. "
+        "Do not share this code with anyone.\n\n"
+        "Legal Copilot"
+    )
+
+    context = ssl.create_default_context()
+    if config["use_ssl"]:
+        with smtplib.SMTP_SSL(
+            config["host"], config["port"], timeout=15, context=context
+        ) as server:
+            if config["username"]:
+                server.login(config["username"], config["password"])
+            server.send_message(message)
+    else:
+        with smtplib.SMTP(config["host"], config["port"], timeout=15) as server:
+            server.ehlo()
+            if config["use_tls"]:
+                server.starttls(context=context)
+                server.ehlo()
+            if config["username"]:
+                server.login(config["username"], config["password"])
+            server.send_message(message)
+
+
+def _latest_reset_record(db: Session, email: str) -> PasswordResetOTP | None:
+    return db.scalar(
+        select(PasswordResetOTP)
+        .where(PasswordResetOTP.email == email)
+        .order_by(PasswordResetOTP.created_at.desc())
+        .limit(1)
+    )
 
 
 # ---------- Registration ----------
@@ -114,6 +264,138 @@ def register_user(
         )
 
     return new_user
+
+
+# ---------- Forgot password: send email OTP ----------
+
+@router.post("/forgot-password")
+def request_password_reset(
+    request: ForgotPasswordRequest,
+    db: Session = Depends(get_db),
+):
+    # Check SMTP configuration before looking up the address so configuration
+    # errors do not reveal whether an email belongs to an account.
+    try:
+        _smtp_configuration()
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Password reset email is not configured. Ask the project administrator to configure SMTP.",
+        ) from exc
+
+    user = db.scalar(
+        select(User).where(
+            User.email == request.email,
+            User.is_active.is_(True),
+        )
+    )
+    if user is None:
+        return {"message": PASSWORD_RESET_GENERIC_MESSAGE}
+
+    now = _utc_now()
+    latest = _latest_reset_record(db, request.email)
+    cooldown_seconds = _positive_env_int("OTP_RESEND_COOLDOWN_SECONDS", 60, 3600)
+    if latest and (_as_utc(latest.created_at) + timedelta(seconds=cooldown_seconds)) > now:
+        return {"message": PASSWORD_RESET_GENERIC_MESSAGE}
+
+    # Invalidate any older reset codes for this email before creating a new one.
+    old_records = db.scalars(
+        select(PasswordResetOTP).where(PasswordResetOTP.email == request.email)
+    ).all()
+    for old_record in old_records:
+        db.delete(old_record)
+
+    otp = f"{secrets.randbelow(1_000_000):06d}"
+    expiry_minutes = _positive_env_int("OTP_EXPIRY_MINUTES", 10, 30)
+    reset_record = PasswordResetOTP(
+        email=request.email,
+        otp_hash=_otp_digest(request.email, otp),
+        expires_at=now + timedelta(minutes=expiry_minutes),
+        created_at=now,
+    )
+    db.add(reset_record)
+    db.commit()
+    db.refresh(reset_record)
+
+    try:
+        send_password_reset_email(user.email, user.full_name, otp)
+    except Exception as exc:
+        db.delete(reset_record)
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The reset email could not be sent. Check SMTP configuration and try again.",
+        ) from exc
+
+    return {"message": PASSWORD_RESET_GENERIC_MESSAGE}
+
+
+# ---------- Verify email OTP ----------
+
+@router.post("/verify-reset-otp")
+def verify_password_reset_otp(
+    request: VerifyResetOTPRequest,
+    db: Session = Depends(get_db),
+):
+    record = _latest_reset_record(db, request.email)
+    now = _utc_now()
+
+    if (
+        record is None
+        or record.used_at is not None
+        or record.failed_attempts >= MAX_OTP_ATTEMPTS
+        or _as_utc(record.expires_at) <= now
+    ):
+        raise HTTPException(status_code=400, detail=INVALID_OTP_MESSAGE)
+
+    expected_digest = _otp_digest(request.email, request.otp)
+    if not hmac.compare_digest(record.otp_hash, expected_digest):
+        record.failed_attempts += 1
+        db.commit()
+        raise HTTPException(status_code=400, detail=INVALID_OTP_MESSAGE)
+
+    if record.verified_at is None:
+        record.verified_at = now
+        db.commit()
+
+    return {"message": "Email verified. You can now set a new password."}
+
+
+# ---------- Set a new password after OTP verification ----------
+
+@router.post("/reset-password")
+def reset_password(
+    request: ResetPasswordRequest,
+    db: Session = Depends(get_db),
+):
+    record = _latest_reset_record(db, request.email)
+    now = _utc_now()
+    if (
+        record is None
+        or record.verified_at is None
+        or record.used_at is not None
+        or record.failed_attempts >= MAX_OTP_ATTEMPTS
+        or _as_utc(record.expires_at) <= now
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Verify a valid, unexpired email code before setting a new password.",
+        )
+
+    user = db.scalar(
+        select(User).where(
+            User.email == request.email,
+            User.is_active.is_(True),
+        )
+    )
+    if user is None:
+        raise HTTPException(status_code=400, detail="The password reset could not be completed.")
+
+    user.password_hash = hash_password(request.new_password)
+    record.used_at = now
+    db.commit()
+
+    return {"message": "Your password has been reset. Please sign in with your new password."}
 
 
 # ---------- Login ----------
