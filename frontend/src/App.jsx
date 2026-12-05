@@ -27,6 +27,8 @@ const bnTranslations = {
   'Password': 'পাসওয়ার্ড',
   'Enter your password': 'আপনার পাসওয়ার্ড লিখুন',
   'Forgot password?': 'পাসওয়ার্ড ভুলে গেছেন?',
+  'Account recovery': 'অ্যাকাউন্ট পুনরুদ্ধার',
+  'Follow the steps below to verify your email and set a new password.': 'ইমেইল যাচাই করে নতুন পাসওয়ার্ড সেট করতে নিচের ধাপগুলো অনুসরণ করুন।',
   'Reset your password': 'পাসওয়ার্ড রিসেট করুন',
   'Enter your account email and we will send a one-time code if the account exists.': 'আপনার অ্যাকাউন্টের ইমেইল লিখুন। অ্যাকাউন্ট থাকলে একটি একবার ব্যবহারযোগ্য কোড পাঠানো হবে।',
   'Send verification code': 'যাচাই কোড পাঠান',
@@ -978,8 +980,8 @@ export default function App() {
             <LanguagePicker language={language} setLanguage={setLanguage} />
             <div className="auth-gate-card-heading">
               <div className="section-kicker">SECURE WORKSPACE ACCESS</div>
-              <h2 id="auth-gate-title">Welcome back</h2>
-              <p>Choose your account type to continue.</p>
+              <h2 id="auth-gate-title">{passwordResetStep ? 'Account recovery' : 'Welcome back'}</h2>
+              <p>{passwordResetStep ? 'Follow the steps below to verify your email and set a new password.' : 'Choose your account type to continue.'}</p>
             </div>
             {!passwordResetStep ? (
               <>
