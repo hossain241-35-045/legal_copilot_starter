@@ -699,6 +699,11 @@ export default function App() {
     setAuthMode('login');
     setActiveSection('overview');
     window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    // Clear account-scoped UI results so the next user never sees stale content.
+    setQuestion('');
+    setQuestionResult(null);
+    setQuestionError('');
+    setSubmittingQuestion(false);
     setHistory([]);
     setHistoryError('');
     setHistorySaveMessage('');
