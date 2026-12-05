@@ -45,7 +45,7 @@ Legal Copilot is a Bangladesh-focused academic prototype that brings together a 
 | Legal Q&A | Keyword-overlap retrieval over selected lease-law materials, with source metadata when available and an insufficient-source fallback |
 | Limited Bangla support | Matches a small curated set of Bangla terms and returns stored Bangla notes for selected questions |
 | Document Assistant | Extracts PDF, DOCX and TXT text (5 MB maximum), then provides an extractive overview, key points and keyword-based review prompts |
-| Authentication | Registration, login, JWT bearer authentication and Argon2 password hashing |
+| Authentication | Registration, login, JWT bearer authentication, Argon2 password hashing, and email-OTP password recovery (SMTP configuration required) |
 | Private question history | Stores and returns a signed-in user's own question history |
 | Lawyer directory demo | Six fictional profiles with filters and comparison of up to three profiles |
 | Admin source management | Admin-only add, edit and deactivate operations for supplementary database source records |
@@ -107,7 +107,9 @@ Copy-Item backend/.env.example backend/.env
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-Put the generated value in `SECRET_KEY` inside `backend/.env`. Configure a unique administrator email and a strong password there if you need to demonstrate the Admin Panel. Never commit `backend/.env` or share its credentials.
+Put the generated value in `SECRET_KEY` inside `backend/.env`. Configure a unique administrator email and a strong password there if you need to demonstrate the Admin Panel.
+
+To enable **Forgot Password**, configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL`, and the TLS settings in `backend/.env`. For Gmail, use an App Password created for an account with 2-Step Verification enabled; do not use your normal Gmail password. The OTP is valid for 10 minutes by default, is stored as a hash, and can only be used once. Restart the backend after changing `.env`. Never commit `backend/.env` or share its credentials.
 
 ### 3. Install and run the backend
 
@@ -164,7 +166,7 @@ npm ci
 npm run build
 ```
 
-GitHub Actions is configured to run backend tests and the frontend production build for pushes and pull requests targeting `main` and `feature/lawyer-directory-privacy`.
+GitHub Actions is configured to run backend tests and the frontend production build for pushes and pull requests targeting `main`, `feature/lawyer-directory-privacy`, and `feature/forgot-password-email-otp`.
 
 ## API Overview
 
@@ -175,6 +177,9 @@ GitHub Actions is configured to run backend tests and the frontend production bu
 | POST | `/api/questions/ask` | Public |
 | POST | `/api/auth/register` | Public |
 | POST | `/api/auth/login` | Public |
+| POST | `/api/auth/forgot-password` | Public; sends email OTP when an active account exists |
+| POST | `/api/auth/verify-reset-otp` | Public; verifies the email OTP and returns a short-lived reset token |
+| POST | `/api/auth/reset-password` | Public; requires the verified reset token |
 | GET | `/api/auth/me` | Authenticated |
 | GET | `/api/lawyers` | Public |
 | GET | `/api/lawyers/{lawyer_id}` | Public |
