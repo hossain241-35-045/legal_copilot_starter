@@ -5,6 +5,7 @@ from io import BytesIO
 from docx import Document
 from reportlab.pdfgen import canvas
 
+from app import auth as auth_module
 from app.admin import ensure_environment_admin
 from app.models import User
 from app.security import hash_password, verify_password
@@ -172,6 +173,95 @@ def test_registration_login_profile_and_role_escalation_prevention(client):
         json={"email": "regular.user@example.com", "password": "wrong-password"},
     )
     assert bad_login.status_code == 401
+
+
+def test_password_reset_email_otp_verification_and_password_change(client, monkeypatch):
+    sent_emails = []
+    monkeypatch.setenv("SMTP_HOST", "smtp.example.test")
+    monkeypatch.setenv("SMTP_PORT", "587")
+    monkeypatch.setenv("SMTP_FROM_EMAIL", "noreply@example.test")
+    monkeypatch.setenv("SMTP_USE_TLS", "true")
+    monkeypatch.setenv("SMTP_USE_SSL", "false")
+    monkeypatch.setattr(
+        auth_module,
+        "send_password_reset_email",
+        lambda to_email, full_name, otp: sent_emails.append((to_email, full_name, otp)),
+    )
+
+    register_and_login(client, "password.reset@example.com", "Password Reset User")
+
+    # Existing and unknown addresses receive the same public response.
+    forgot = client.post(
+        "/api/auth/forgot-password",
+        json={"email": "password.reset@example.com"},
+    )
+    assert forgot.status_code == 200
+    assert "If an active account exists" in forgot.json()["message"]
+    assert len(sent_emails) == 1
+    sent_email, sent_name, otp = sent_emails[0]
+    assert sent_email == "password.reset@example.com"
+    assert sent_name == "Password Reset User"
+    assert len(otp) == 6 and otp.isdigit()
+
+    unknown = client.post(
+        "/api/auth/forgot-password",
+        json={"email": "unknown.reset@example.com"},
+    )
+    assert unknown.status_code == 200
+    assert unknown.json() == forgot.json()
+    assert len(sent_emails) == 1
+
+    # A wrong code is rejected, but the correct code remains usable within the attempt limit.
+    wrong_otp = "000000" if otp != "000000" else "000001"
+    wrong = client.post(
+        "/api/auth/verify-reset-otp",
+        json={"email": sent_email, "otp": wrong_otp},
+    )
+    assert wrong.status_code == 400
+
+    verified = client.post(
+        "/api/auth/verify-reset-otp",
+        json={"email": sent_email, "otp": otp},
+    )
+    assert verified.status_code == 200
+    reset_token = verified.json()["reset_token"]
+    assert reset_token
+
+    # Password reset requires the short-lived token returned only after OTP verification.
+    missing_token = client.post(
+        "/api/auth/reset-password",
+        json={"email": sent_email, "new_password": "New-Test-Password-456!"},
+    )
+    assert missing_token.status_code == 422
+
+    changed = client.post(
+        "/api/auth/reset-password",
+        json={
+            "email": sent_email,
+            "reset_token": reset_token,
+            "new_password": "New-Test-Password-456!",
+        },
+    )
+    assert changed.status_code == 200
+    assert client.post(
+        "/api/auth/login",
+        json={"email": sent_email, "password": TEST_PASSWORD},
+    ).status_code == 401
+    assert client.post(
+        "/api/auth/login",
+        json={"email": sent_email, "password": "New-Test-Password-456!"},
+    ).status_code == 200
+
+    # A reset token cannot be reused after a successful password change.
+    reused = client.post(
+        "/api/auth/reset-password",
+        json={
+            "email": sent_email,
+            "reset_token": reset_token,
+            "new_password": "Another-Test-Password-789!",
+        },
+    )
+    assert reused.status_code == 400
 
 
 def test_private_history_isolation_and_owner_only_deletion(client):
