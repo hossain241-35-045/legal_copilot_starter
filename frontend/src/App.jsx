@@ -26,6 +26,22 @@ const bnTranslations = {
   'Email address': 'ইমেইল ঠিকানা',
   'Password': 'পাসওয়ার্ড',
   'Enter your password': 'আপনার পাসওয়ার্ড লিখুন',
+  'Forgot password?': 'পাসওয়ার্ড ভুলে গেছেন?',
+  'Reset your password': 'পাসওয়ার্ড রিসেট করুন',
+  'Enter your account email and we will send a one-time code if the account exists.': 'আপনার অ্যাকাউন্টের ইমেইল লিখুন। অ্যাকাউন্ট থাকলে একটি একবার ব্যবহারযোগ্য কোড পাঠানো হবে।',
+  'Send verification code': 'যাচাই কোড পাঠান',
+  'Enter the 6-digit code sent to': 'এই ঠিকানায় পাঠানো ৬ সংখ্যার কোড লিখুন:',
+  '6-digit email code': '৬ সংখ্যার ইমেইল কোড',
+  'Verify code': 'কোড যাচাই করুন',
+  'Use a different email': 'অন্য ইমেইল ব্যবহার করুন',
+  'Choose a new password': 'নতুন পাসওয়ার্ড দিন',
+  'New password': 'নতুন পাসওয়ার্ড',
+  'Confirm new password': 'নতুন পাসওয়ার্ড আবার লিখুন',
+  'Save new password': 'নতুন পাসওয়ার্ড সংরক্ষণ করুন',
+  'Back to sign in': 'লগইনে ফিরে যান',
+  'The new passwords do not match.': 'নতুন পাসওয়ার্ড দুটি মেলেনি।',
+  'Email verified. You can now set a new password.': 'ইমেইল যাচাই হয়েছে। এখন নতুন পাসওয়ার্ড দিন।',
+  'Password reset successfully. Sign in using your new password.': 'পাসওয়ার্ড পরিবর্তন হয়েছে। নতুন পাসওয়ার্ড দিয়ে লগইন করুন।',
   'Please wait…': 'অনুগ্রহ করে অপেক্ষা করুন…',
   'Create user account': 'ব্যবহারকারী অ্যাকাউন্ট তৈরি করুন',
   'Sign in as administrator': 'অ্যাডমিন হিসেবে লগইন',
@@ -519,6 +535,12 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState(null);
   const [authError, setAuthError] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
+  const [passwordResetStep, setPasswordResetStep] = useState('');
+  const [resetOtp, setResetOtp] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetMessage, setResetMessage] = useState('');
   const [history, setHistory] = useState([]);
   const [historyError, setHistoryError] = useState('');
   const [lawyers, setLawyers] = useState([]);
@@ -607,6 +629,64 @@ export default function App() {
     } catch (error) { setAuthError(error.message || 'Could not authenticate.'); }
     finally { setAuthBusy(false); }
   }
+  async function requestPasswordReset(event) {
+    event.preventDefault(); setAuthError(''); setResetMessage(''); setResetBusy(true);
+    try {
+      const response = await fetch(API + '/api/auth/forgot-password', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim() }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'Could not send the reset code.');
+      setResetMessage(data.message || 'If an account exists, a reset code has been sent. Check your inbox and spam folder.');
+      setPasswordResetStep('verify');
+    } catch (error) {
+      setAuthError(error.message || 'Could not send the reset code.');
+    } finally { setResetBusy(false); }
+  }
+
+  async function verifyPasswordResetOtp(event) {
+    event.preventDefault(); setAuthError(''); setResetMessage(''); setResetBusy(true);
+    try {
+      const response = await fetch(API + '/api/auth/verify-reset-otp', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim(), otp: resetOtp.trim() }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'The verification code could not be verified.');
+      setResetMessage(data.message || 'Email verified. You can now set a new password.');
+      setPasswordResetStep('reset');
+    } catch (error) {
+      setAuthError(error.message || 'The verification code could not be verified.');
+    } finally { setResetBusy(false); }
+  }
+
+  async function submitNewPassword(event) {
+    event.preventDefault(); setAuthError(''); setResetMessage('');
+    if (newPassword !== confirmNewPassword) {
+      setAuthError('The new passwords do not match.');
+      return;
+    }
+    setResetBusy(true);
+    try {
+      const response = await fetch(API + '/api/auth/reset-password', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim(), new_password: newPassword }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'Could not reset the password.');
+      setPasswordResetStep('');
+      setAuthMode('login');
+      setPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setResetOtp('');
+      setResetMessage(data.message || 'Password reset successfully. Sign in using your new password.');
+    } catch (error) {
+      setAuthError(error.message || 'Could not reset the password.');
+    } finally { setResetBusy(false); }
+  }
+
   function signOut() {
     setAuthToken('');
     setCurrentUser(null);
@@ -898,27 +978,71 @@ export default function App() {
               <h2 id="auth-gate-title">Welcome back</h2>
               <p>Choose your account type to continue.</p>
             </div>
-            <div className="auth-role-tabs" role="group" aria-label="Choose account type">
-              <button type="button" className={'auth-role-tab' + (loginRole === 'user' ? ' active' : '')} aria-pressed={loginRole === 'user'} onClick={() => { setLoginRole('user'); setAuthMode('login'); setAuthError(''); setPassword(''); }}>User</button>
-              <button type="button" className={'auth-role-tab' + (loginRole === 'admin' ? ' active' : '')} aria-pressed={loginRole === 'admin'} onClick={() => { setLoginRole('admin'); setAuthMode('login'); setAuthError(''); setPassword(''); }}>Admin</button>
-            </div>
-            {loginRole === 'user' && <div className="auth-gate-mode-tabs" role="group" aria-label="User account action">
-              <button type="button" className={authMode === 'login' ? 'active' : ''} onClick={() => { setAuthMode('login'); setAuthError(''); }}>Sign in</button>
-              <button type="button" className={authMode === 'register' ? 'active' : ''} onClick={() => { setAuthMode('register'); setAuthError(''); }}>Create account</button>
-            </div>}
-            <form className="auth-gate-form" onSubmit={submitAuth}>
-              {authMode === 'register' && loginRole === 'user' && <label>Full name<input required minLength={2} maxLength={100} value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder="Your full name" autoComplete="name" /></label>}
-              <label>Email address<input required type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" autoComplete="username" /></label>
-              <label>Password<input required type="password" minLength={8} maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" autoComplete={authMode === 'register' ? 'new-password' : 'current-password'} /></label>
-              <button className="primary-button auth-gate-submit" type="submit" disabled={authBusy}>
-                {authBusy ? 'Please wait…' : authMode === 'register' ? 'Create user account' : loginRole === 'admin' ? 'Sign in as administrator' : 'Sign in to workspace'} <span>→</span>
-              </button>
-            </form>
-            {authError && <div role="alert" className="error-box auth-gate-error">{authError}</div>}
-            {loginRole === 'admin' ? (
-              <div className="auth-gate-security-note"><strong>Administrator access</strong><p>Admin accounts are provisioned by the project administrator through the backend environment configuration. Public sign-up cannot create an admin account.</p></div>
+            {!passwordResetStep ? (
+              <>
+                <div className="auth-role-tabs" role="group" aria-label="Choose account type">
+                  <button type="button" className={'auth-role-tab' + (loginRole === 'user' ? ' active' : '')} aria-pressed={loginRole === 'user'} onClick={() => { setLoginRole('user'); setAuthMode('login'); setAuthError(''); setPassword(''); setResetMessage(''); }}>User</button>
+                  <button type="button" className={'auth-role-tab' + (loginRole === 'admin' ? ' active' : '')} aria-pressed={loginRole === 'admin'} onClick={() => { setLoginRole('admin'); setAuthMode('login'); setAuthError(''); setPassword(''); setResetMessage(''); }}>Admin</button>
+                </div>
+                {loginRole === 'user' && <div className="auth-gate-mode-tabs" role="group" aria-label="User account action">
+                  <button type="button" className={authMode === 'login' ? 'active' : ''} onClick={() => { setAuthMode('login'); setAuthError(''); setResetMessage(''); }}>Sign in</button>
+                  <button type="button" className={authMode === 'register' ? 'active' : ''} onClick={() => { setAuthMode('register'); setAuthError(''); setResetMessage(''); }}>Create account</button>
+                </div>}
+                <form className="auth-gate-form" onSubmit={submitAuth}>
+                  {authMode === 'register' && loginRole === 'user' && <label>Full name<input required minLength={2} maxLength={100} value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder="Your full name" autoComplete="name" /></label>}
+                  <label>Email address<input required type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" autoComplete="username" /></label>
+                  <label>Password<input required type="password" minLength={8} maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" autoComplete={authMode === 'register' ? 'new-password' : 'current-password'} /></label>
+                  {authMode === 'login' && <button type="button" className="password-reset-link" onClick={() => { setPasswordResetStep('request'); setAuthError(''); setResetMessage(''); setResetOtp(''); setPassword(''); }}>Forgot password?</button>}
+                  <button className="primary-button auth-gate-submit" type="submit" disabled={authBusy}>
+                    {authBusy ? 'Please wait…' : authMode === 'register' ? 'Create user account' : loginRole === 'admin' ? 'Sign in as administrator' : 'Sign in to workspace'} <span>→</span>
+                  </button>
+                </form>
+                {authError && <div role="alert" className="error-box auth-gate-error">{authError}</div>}
+                {resetMessage && <div role="status" className="inline-notice password-reset-message">{resetMessage}</div>}
+                {loginRole === 'admin' ? (
+                  <div className="auth-gate-security-note"><strong>Administrator access</strong><p>Admin accounts are provisioned by the project administrator through the backend environment configuration. Public sign-up cannot create an admin account.</p></div>
+                ) : (
+                  <div className="auth-gate-security-note"><strong>Your account stays protected</strong><p>Passwords are hashed by the backend. Use a disposable academic-demo account and never enter a personal password.</p></div>
+                )}
+              </>
             ) : (
-              <div className="auth-gate-security-note"><strong>Your account stays protected</strong><p>Passwords are hashed by the backend. Use a disposable academic-demo account and never enter a personal password.</p></div>
+              <div className="password-reset-panel">
+                <div className="auth-gate-card-heading password-reset-heading">
+                  <div className="section-kicker">ACCOUNT RECOVERY</div>
+                  <h2>Reset your password</h2>
+                  <p>Verify your email with a one-time code, then choose a new password.</p>
+                </div>
+
+                {passwordResetStep === 'request' && (
+                  <form className="auth-gate-form" onSubmit={requestPasswordReset}>
+                    <p className="password-reset-hint">Enter your account email and we will send a one-time code if the account exists.</p>
+                    <label>Email address<input required type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" autoComplete="email" /></label>
+                    <button className="primary-button auth-gate-submit" type="submit" disabled={resetBusy}>{resetBusy ? 'Please wait…' : 'Send verification code'} <span>→</span></button>
+                  </form>
+                )}
+
+                {passwordResetStep === 'verify' && (
+                  <form className="auth-gate-form" onSubmit={verifyPasswordResetOtp}>
+                    <p className="password-reset-hint">Enter the 6-digit code sent to <strong>{email}</strong>.</p>
+                    <label>6-digit email code<input required type="text" inputMode="numeric" pattern="[0-9]{6}" minLength={6} maxLength={6} value={resetOtp} onChange={(event) => setResetOtp(event.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="000000" autoComplete="one-time-code" /></label>
+                    <button className="primary-button auth-gate-submit" type="submit" disabled={resetBusy || resetOtp.length !== 6}>{resetBusy ? 'Please wait…' : 'Verify code'} <span>→</span></button>
+                    <button type="button" className="text-button password-reset-secondary" onClick={() => { setPasswordResetStep('request'); setResetOtp(''); setAuthError(''); setResetMessage(''); }}>Use a different email</button>
+                  </form>
+                )}
+
+                {passwordResetStep === 'reset' && (
+                  <form className="auth-gate-form" onSubmit={submitNewPassword}>
+                    <p className="password-reset-hint">Email verified for <strong>{email}</strong>. Choose a password with at least 8 characters.</p>
+                    <label>New password<input required type="password" minLength={8} maxLength={128} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} autoComplete="new-password" /></label>
+                    <label>Confirm new password<input required type="password" minLength={8} maxLength={128} value={confirmNewPassword} onChange={(event) => setConfirmNewPassword(event.target.value)} autoComplete="new-password" /></label>
+                    <button className="primary-button auth-gate-submit" type="submit" disabled={resetBusy}>{resetBusy ? 'Please wait…' : 'Save new password'} <span>→</span></button>
+                  </form>
+                )}
+
+                {authError && <div role="alert" className="error-box auth-gate-error">{authError}</div>}
+                {resetMessage && <div role="status" className="inline-notice password-reset-message">{resetMessage}</div>}
+                <button type="button" className="text-button password-reset-secondary" onClick={() => { setPasswordResetStep(''); setResetOtp(''); setNewPassword(''); setConfirmNewPassword(''); setAuthError(''); setResetMessage(''); setAuthMode('login'); }}>Back to sign in</button>
+              </div>
             )}
             <div className="auth-gate-connection">
               <span className={'status-dot ' + connection} />
