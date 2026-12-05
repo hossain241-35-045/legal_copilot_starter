@@ -537,6 +537,7 @@ export default function App() {
   const [authBusy, setAuthBusy] = useState(false);
   const [passwordResetStep, setPasswordResetStep] = useState('');
   const [resetOtp, setResetOtp] = useState('');
+  const [resetToken, setResetToken] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [resetBusy, setResetBusy] = useState(false);
@@ -654,6 +655,7 @@ export default function App() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail || 'The verification code could not be verified.');
+      setResetToken(data.reset_token || '');
       setResetMessage(data.message || 'Email verified. You can now set a new password.');
       setPasswordResetStep('reset');
     } catch (error) {
@@ -671,7 +673,7 @@ export default function App() {
     try {
       const response = await fetch(API + '/api/auth/reset-password', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.trim(), new_password: newPassword }),
+        body: JSON.stringify({ email: email.trim(), reset_token: resetToken, new_password: newPassword }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail || 'Could not reset the password.');
@@ -681,6 +683,7 @@ export default function App() {
       setNewPassword('');
       setConfirmNewPassword('');
       setResetOtp('');
+      setResetToken('');
       setResetMessage(data.message || 'Password reset successfully. Sign in using your new password.');
     } catch (error) {
       setAuthError(error.message || 'Could not reset the password.');
@@ -992,7 +995,7 @@ export default function App() {
                   {authMode === 'register' && loginRole === 'user' && <label>Full name<input required minLength={2} maxLength={100} value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder="Your full name" autoComplete="name" /></label>}
                   <label>Email address<input required type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" autoComplete="username" /></label>
                   <label>Password<input required type="password" minLength={8} maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" autoComplete={authMode === 'register' ? 'new-password' : 'current-password'} /></label>
-                  {authMode === 'login' && <button type="button" className="password-reset-link" onClick={() => { setPasswordResetStep('request'); setAuthError(''); setResetMessage(''); setResetOtp(''); setPassword(''); }}>Forgot password?</button>}
+                  {authMode === 'login' && <button type="button" className="password-reset-link" onClick={() => { setPasswordResetStep('request'); setAuthError(''); setResetMessage(''); setResetOtp(''); setResetToken(''); setPassword(''); }}>Forgot password?</button>}
                   <button className="primary-button auth-gate-submit" type="submit" disabled={authBusy}>
                     {authBusy ? 'Please wait…' : authMode === 'register' ? 'Create user account' : loginRole === 'admin' ? 'Sign in as administrator' : 'Sign in to workspace'} <span>→</span>
                   </button>
@@ -1041,7 +1044,7 @@ export default function App() {
 
                 {authError && <div role="alert" className="error-box auth-gate-error">{authError}</div>}
                 {resetMessage && <div role="status" className="inline-notice password-reset-message">{resetMessage}</div>}
-                <button type="button" className="text-button password-reset-secondary" onClick={() => { setPasswordResetStep(''); setResetOtp(''); setNewPassword(''); setConfirmNewPassword(''); setAuthError(''); setResetMessage(''); setAuthMode('login'); }}>Back to sign in</button>
+                <button type="button" className="text-button password-reset-secondary" onClick={() => { setPasswordResetStep(''); setResetOtp(''); setResetToken(''); setNewPassword(''); setConfirmNewPassword(''); setAuthError(''); setResetMessage(''); setAuthMode('login'); }}>Back to sign in</button>
               </div>
             )}
             <div className="auth-gate-connection">
