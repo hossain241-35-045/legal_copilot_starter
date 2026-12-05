@@ -5,10 +5,12 @@ on:
     branches:
       - main
       - feature/lawyer-directory-privacy
+      - feature/forgot-password-email-otp
   pull_request:
     branches:
       - main
       - feature/lawyer-directory-privacy
+      - feature/forgot-password-email-otp
 
 permissions:
   contents: read
