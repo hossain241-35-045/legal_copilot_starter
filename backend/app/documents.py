@@ -74,9 +74,11 @@ def _extract_text(filename: str, content: bytes) -> tuple[str, str]:
                                 used_ocr = used_ocr or bool(page_text)
                     except HTTPException:
                         raise
-                    except ImportError:
-                        # The dedicated OCR fallback below will return a clear setup error.
-                        page_text = ""
+                    except ImportError as exc:
+                        raise HTTPException(
+                            status_code=503,
+                            detail="Scanned PDF OCR requires PyMuPDF. Install backend requirements and retry.",
+                        ) from exc
                 page_texts.append(page_text)
             text = "\n".join(page_texts)
             file_type = "PDF (OCR)" if used_ocr else "PDF"
