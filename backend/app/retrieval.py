@@ -1,7 +1,7 @@
 """Transparent keyword retrieval for the Legal Copilot academic prototype.
 
-This is a small lexical-retrieval demo, not embedding/vector RAG and not an LLM.
-It returns curated passages from a small dataset with their stored source metadata.
+This remains lexical retrieval, not embedding/vector RAG. Banglish input is
+normalised with a small curated vocabulary before matching source passages.
 """
 from __future__ import annotations
 
@@ -14,6 +14,8 @@ from unicodedata import normalize
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from typing import Any
+
+from app.banglish import expand_banglish_query
 
 DATA_PATH = Path(__file__).resolve().parents[1] / "data" / "legal_sources.json"
 OFFICIAL_DATA_PATH = Path(__file__).resolve().parents[1] / "data" / "bdlaws_official_index.jsonl"
@@ -66,7 +68,6 @@ SINGULAR_MAP = {
     "properties": "property", "defects": "defect", "purposes": "purpose",
 }
 
-# Expand common question words to terms used by the Acts.
 SYNONYMS = {
     "rental": {"rental", "rent", "lease", "tenancy", "tenant", "landlord"},
     "rent": {"rent", "rental", "lease", "tenancy"},
@@ -83,7 +84,6 @@ SYNONYMS = {
     "deposit": {"deposit", "rent", "premium"},
 }
 
-
 BANGLA_STOP_WORDS = {
     "আমি", "আমার", "আমরা", "আপনি", "তুমি", "কি", "কী", "কেন", "কিভাবে",
     "কীভাবে", "হবে", "হয়", "হয়", "আছে", "নেই", "জন্য", "থেকে", "দিয়ে",
@@ -92,7 +92,9 @@ BANGLA_STOP_WORDS = {
 
 
 def tokenize(text: str) -> set[str]:
-    normalized_text = normalize("NFKC", text.lower())
+    # Expand known Banglish terms first while retaining English and Bangla tokens.
+    expanded_text = expand_banglish_query(text)
+    normalized_text = normalize("NFKC", expanded_text.lower())
     words = re.findall(r"[a-z]+|[\u0980-\u09FF]+", normalized_text)
     result: set[str] = set()
     for word in words:
@@ -151,7 +153,6 @@ def load_sources(path: Path | None = None, db: Session | None = None) -> list[di
         )
 
     if db is not None:
-        # Import inside the function to avoid model/database import cycles.
         from app.models import AdminLegalSource
 
         managed_rows = db.scalars(
@@ -185,9 +186,6 @@ def retrieve_passages(question: str, top_k: int = 3, path: Path | None = None, d
     """Rank source chunks using exact query terms plus controlled synonym matches.
 
     The score is a retrieval heuristic for an academic demo, not an accuracy score.
-    Exact matches receive more weight than synonym-only matches so that a passage
-    such as section 107 ranks above broadly related lease provisions for registration
-    questions.
     """
     query_terms = tokenize(question)
     if not query_terms:
