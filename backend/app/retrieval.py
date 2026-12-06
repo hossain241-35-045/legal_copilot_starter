@@ -7,13 +7,16 @@ from __future__ import annotations
 
 import json
 import re
+from functools import lru_cache
 from pathlib import Path
+from unicodedata import normalize
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from typing import Any
 
 DATA_PATH = Path(__file__).resolve().parents[1] / "data" / "legal_sources.json"
+OFFICIAL_DATA_PATH = Path(__file__).resolve().parents[1] / "data" / "bdlaws_official_index.jsonl"
 
 STOP_WORDS = {
     "a", "an", "the", "and", "or", "but", "is", "are", "was", "were",
@@ -81,18 +84,47 @@ SYNONYMS = {
 }
 
 
+BANGLA_STOP_WORDS = {
+    "আমি", "আমার", "আমরা", "আপনি", "তুমি", "কি", "কী", "কেন", "কিভাবে",
+    "কীভাবে", "হবে", "হয়", "হয়", "আছে", "নেই", "জন্য", "থেকে", "দিয়ে",
+    "দিয়ে", "একটি", "এবং", "অথবা", "এই", "সেই", "তা", "যে", "যা",
+}
+
+
 def tokenize(text: str) -> set[str]:
-    words = re.findall(r"[a-z]+", text.lower())
+    normalized_text = normalize("NFKC", text.lower())
+    words = re.findall(r"[a-z]+|[\u0980-\u09FF]+", normalized_text)
     result: set[str] = set()
     for word in words:
-        normalized = SINGULAR_MAP.get(word, word)
-        if len(normalized) > 1 and normalized not in STOP_WORDS:
-            result.add(normalized)
+        normalized_word = SINGULAR_MAP.get(word, word)
+        if len(normalized_word) > 1 and normalized_word not in STOP_WORDS and normalized_word not in BANGLA_STOP_WORDS:
+            result.add(normalized_word)
 
     for bangla_term, related_terms in BANGLA_QUERY_TERMS.items():
-        if bangla_term in text:
+        if bangla_term in normalized_text:
             result.update(related_terms)
     return result
+
+
+@lru_cache(maxsize=2)
+def _read_official_jsonl(path_string: str, modified_ns: int) -> tuple[dict[str, Any], ...]:
+    """Read a local snapshot created by the bulk BDLaws ingestion script."""
+    path = Path(path_string)
+    records: list[dict[str, Any]] = []
+    if not path.exists():
+        return tuple()
+    with path.open("r", encoding="utf-8") as file:
+        for line in file:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                item = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(item, dict) and item.get("excerpt"):
+                records.append(item)
+    return tuple(records)
 
 
 def expand_terms(terms: set[str]) -> set[str]:
@@ -107,6 +139,16 @@ def load_sources(path: Path | None = None, db: Session | None = None) -> list[di
     with source_path.open("r", encoding="utf-8") as file:
         payload = json.load(file)
     chunks = payload.get("chunks", [])
+
+    # Bulk law corpus is downloaded locally by backend/scripts/ingest_bdlaws.py.
+    # It is kept out of Git to avoid committing a large, stale legal snapshot.
+    if OFFICIAL_DATA_PATH.exists():
+        chunks.extend(
+            _read_official_jsonl(
+                str(OFFICIAL_DATA_PATH),
+                OFFICIAL_DATA_PATH.stat().st_mtime_ns,
+            )
+        )
 
     if db is not None:
         # Import inside the function to avoid model/database import cycles.
