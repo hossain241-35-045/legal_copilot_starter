@@ -1,4 +1,6 @@
 import { cloneElement, createContext, isValidElement, useContext, useEffect, useState } from 'react';
+import AIChat from './AIChat';
+import LawyerRecommender from './LawyerRecommender';
 
 const API = 'http://127.0.0.1:8000';
 
@@ -62,6 +64,7 @@ const bnTranslations = {
   'Main navigation': 'প্রধান নেভিগেশন',
   'Overview': 'সারসংক্ষেপ',
   'Ask in English / বাংলা': 'প্রশ্ন করুন — English / বাংলা',
+  'AI Legal Chatbot': 'এআই আইনি চ্যাটবট',
   'Document assistant': 'নথি সহায়ক',
   'Admin panel': 'অ্যাডমিন প্যানেল',
   'Find a lawyer': 'আইনজীবী খুঁজুন',
@@ -130,7 +133,7 @@ const bnTranslations = {
   'PDF · DOCX · TXT · 5 MB maximum': 'PDF · DOCX · TXT · সর্বোচ্চ ৫ MB',
   'Sign in before uploading. The application does not retain the upload after the request or save it to permanent document storage. The upload parser may use temporary spool storage while handling the request. Do not upload confidential client documents. This tool extracts text and flags terms for review; it does not provide legal advice.': 'ফাইল আপলোডের আগে লগইন করুন। অনুরোধ সম্পন্ন হওয়ার পর অ্যাপ ফাইল স্থায়ীভাবে সংরক্ষণ করে না। প্রক্রিয়াকরণের সময় অস্থায়ী স্টোরেজ ব্যবহার হতে পারে। গোপনীয় ক্লায়েন্ট নথি আপলোড করবেন না। এই টুল শুধু লেখা বের করে কিছু শব্দ পর্যালোচনার জন্য চিহ্নিত করে; আইনি পরামর্শ দেয় না।',
   'Choose a document': 'একটি নথি নির্বাচন করুন',
-  'Supported formats: PDF, DOCX and TXT': 'সমর্থিত ফরম্যাট: PDF, DOCX ও TXT',
+  'Supported formats: PDF, DOCX, TXT, JPG and PNG': 'সমর্থিত ফরম্যাট: PDF, DOCX ও TXT',
   'Analysing...': 'বিশ্লেষণ হচ্ছে...',
   'Analyse document': 'নথি বিশ্লেষণ করুন',
   'Sign in from the private history section before using this tool.': 'এই টুল ব্যবহারের আগে ব্যক্তিগত ইতিহাস বিভাগ থেকে লগইন করুন।',
@@ -942,7 +945,7 @@ export default function App() {
   }
 
   const sectionTitles = {
-    overview: 'Overview', ask: 'Ask in English / বাংলা', documents: 'Document assistant',
+    overview: 'Overview', ask: 'Ask in English / বাংলা', 'ai-chat': 'AI Legal Chatbot', documents: 'Document assistant',
     lawyers: 'Find a lawyer', navigator: 'Issue navigator', history: 'My private history',
     admin: 'Admin panel', glossary: 'Legal glossary', consultation: 'Consultation prep',
   };
@@ -1077,6 +1080,7 @@ export default function App() {
         <nav className="navigation" aria-label="Main navigation">
           <a className={navClass('overview')} href="#overview" onClick={() => setActiveSection('overview')} aria-current={activeSection === 'overview' ? 'page' : undefined}><span>▦</span> Overview</a>
           <a className={navClass('ask')} href="#ask" onClick={() => setActiveSection('ask')} aria-current={activeSection === 'ask' ? 'page' : undefined}><span>✳</span> Ask in English / বাংলা</a>
+          <a className={navClass('ai-chat')} href="#ai-chat" onClick={() => setActiveSection('ai-chat')} aria-current={activeSection === 'ai-chat' ? 'page' : undefined}><span>✧</span> AI Legal Chatbot</a>
           <a className={navClass('documents')} href="#documents" onClick={() => setActiveSection('documents')} aria-current={activeSection === 'documents' ? 'page' : undefined}><span>▤</span> Document assistant</a>
           {currentUser?.role === 'admin' && <a className={navClass('admin')} href="#admin" onClick={() => setActiveSection('admin')} aria-current={activeSection === 'admin' ? 'page' : undefined}><span>⚙</span> Admin panel</a>}
           <a className={navClass('lawyers')} href="#lawyers" onClick={() => setActiveSection('lawyers')} aria-current={activeSection === 'lawyers' ? 'page' : undefined}><span>⚖</span> Find a lawyer</a>
@@ -1137,12 +1141,16 @@ export default function App() {
           <p className="small-muted">The answer follows the language of your question. Original legal excerpts and uploaded document text are kept in their source language.</p>
         </section>
 
+        <section id="ai-chat" className="content-section">
+          <AIChat authToken={authToken} language={language} />
+        </section>
+
         <section id="documents" className="content-section">
-          <Heading kicker="DOCUMENT ASSISTANT" title="Review a document's text" note="PDF · DOCX · TXT · 5 MB maximum" />
+          <Heading kicker="DOCUMENT ASSISTANT" title="Review a document's text" note="PDF · DOCX · TXT · JPG · PNG · 5 MB maximum" />
           <div className="privacy-note">Sign in before uploading. The application does not retain the upload after the request or save it to permanent document storage. The upload parser may use temporary spool storage while handling the request. Do not upload confidential client documents. This tool extracts text and flags terms for review; it does not provide legal advice.</div>
           <form className="document-form" onSubmit={analyzeDocument}>
             <label htmlFor="document-file">Choose a document</label>
-            <input key={documentInputKey} id="document-file" type="file" accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" onChange={(event) => { setDocumentFile(event.target.files?.[0] || null); setDocumentResult(null); setDocumentError(''); }} />
+            <input key={documentInputKey} id="document-file" type="file" accept=".pdf,.docx,.txt,.jpg,.jpeg,.png,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,image/jpeg,image/png" onChange={(event) => { setDocumentFile(event.target.files?.[0] || null); setDocumentResult(null); setDocumentError(''); }} />
             <div className="form-footer"><span>{documentFile ? documentFile.name + ' · ' + Math.ceil(documentFile.size / 1024) + ' KB' : 'Supported formats: PDF, DOCX and TXT'}</span><button className="primary-button" type="submit" disabled={documentBusy || !documentFile}>{documentBusy ? 'Analysing...' : 'Analyse document'} <span>→</span></button></div>
           </form>
           {!authToken && <p className="small-muted">Sign in from the private history section before using this tool.</p>}
@@ -1163,6 +1171,7 @@ export default function App() {
         <section id="lawyers" className="content-section">
           <Heading kicker="LAWYER DISCOVERY" title="Find a lawyer by expertise" note="Fictional demonstration profiles only" />
           <div className="directory-warning">Demo directory: every profile and fee below is fictional sample data. No real lawyer is listed or verified, and no appointment or payment can be made through this prototype.</div>
+          <LawyerRecommender language={language} />
           <div className="filter-grid">
             <div className="lawyer-search-control">
               <input
