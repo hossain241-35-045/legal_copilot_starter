@@ -43,33 +43,6 @@ def _google_vision_text(image_bytes: bytes) -> str:
     return (response.full_text_annotation.text or "").strip()
 
 
-def _ocr_scanned_pdf(content: bytes) -> str:
-    """Render a small, bounded number of PDF pages and run OCR on each page."""
-    try:
-        import fitz
-    except ImportError as exc:
-        raise HTTPException(
-            status_code=503,
-            detail="Scanned PDF OCR requires the PyMuPDF package. Install backend requirements and retry.",
-        ) from exc
-
-    try:
-        document = fitz.open(stream=content, filetype="pdf")
-        extracted = []
-        for page_index in range(min(len(document), 10)):
-            page = document.load_page(page_index)
-            pixmap = page.get_pixmap(matrix=fitz.Matrix(2, 2), alpha=False)
-            page_text = _google_vision_text(pixmap.tobytes("png"))
-            if page_text:
-                extracted.append(page_text)
-        document.close()
-        return "\n".join(extracted).strip()
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise HTTPException(status_code=422, detail="The scanned PDF pages could not be rendered for OCR.") from exc
-
-
 def _extract_text(filename: str, content: bytes) -> tuple[str, str]:
     extension = PurePath(filename).suffix.lower()
     if extension not in ALLOWED_EXTENSIONS:
@@ -83,11 +56,30 @@ def _extract_text(filename: str, content: bytes) -> tuple[str, str]:
             if reader.is_encrypted:
                 raise HTTPException(status_code=422, detail="Password-protected PDFs are not supported.")
             pages = reader.pages[:50]
-            text = "\n".join(page.extract_text() or "" for page in pages)
-            file_type = "PDF"
-            if not text.strip():
-                text = _ocr_scanned_pdf(content)
-                file_type = "PDF (OCR)"
+            page_texts = []
+            used_ocr = False
+            for page_index, page in enumerate(pages):
+                page_text = page.extract_text() or ""
+                if not page_text.strip():
+                    # A PDF can mix digitally-generated and scanned pages.
+                    # OCR just the scanned page instead of skipping it.
+                    try:
+                        import fitz
+                        with fitz.open(stream=content, filetype="pdf") as rendered_pdf:
+                            if page_index < min(len(rendered_pdf), 10):
+                                pixmap = rendered_pdf.load_page(page_index).get_pixmap(
+                                    matrix=fitz.Matrix(2, 2), alpha=False
+                                )
+                                page_text = _google_vision_text(pixmap.tobytes("png"))
+                                used_ocr = used_ocr or bool(page_text)
+                    except HTTPException:
+                        raise
+                    except ImportError:
+                        # The dedicated OCR fallback below will return a clear setup error.
+                        page_text = ""
+                page_texts.append(page_text)
+            text = "\n".join(page_texts)
+            file_type = "PDF (OCR)" if used_ocr else "PDF"
         elif extension == ".docx":
             if not content.startswith(b"PK"):
                 raise HTTPException(status_code=400, detail="The uploaded file does not look like a valid DOCX document.")
