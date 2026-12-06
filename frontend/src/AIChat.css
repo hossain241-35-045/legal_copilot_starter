@@ -1,0 +1,57 @@
+.ai-chat-shell{display:grid;gap:18px}
+.ai-chat-intro,.lawyer-recommender-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+.ai-chat-eyebrow{font-size:10px;letter-spacing:.14em;font-weight:800;color:#64748b;text-transform:uppercase}
+.ai-chat-intro h2,.lawyer-recommender-heading h3{margin:7px 0 6px;font-size:clamp(21px,3vw,28px);letter-spacing:-.03em;color:#14213a}
+.ai-chat-intro p,.lawyer-recommender-heading p{margin:0;color:#64748b;line-height:1.6;max-width:760px}
+.ai-chat-status{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;border:1px solid #dce8e5;border-radius:999px;color:#256b56;font-size:12px;white-space:nowrap}
+.ai-chat-status span,.ai-chat-thinking span{width:7px;height:7px;border-radius:50%;background:#26966d;display:inline-block}
+.ai-chat-prompts{display:flex;gap:8px;flex-wrap:wrap}
+.ai-chat-prompts button,.ai-chat-answer-actions button{border:1px solid #dce3ed;border-radius:999px;padding:8px 12px;background:#fff;color:#30415e;font-size:12px;cursor:pointer}
+.ai-chat-prompts button:hover,.ai-chat-answer-actions button:hover{background:#f5f8fc}
+.ai-chat-transcript{display:grid;gap:14px;max-height:620px;overflow:auto;padding:16px;border:1px solid #e1e7ef;border-radius:16px;background:#f8fafc}
+.ai-chat-empty{display:grid;justify-items:center;text-align:center;gap:7px;padding:34px 15px;color:#607089}
+.ai-chat-empty-icon{font-size:28px;color:#315c81}
+.ai-chat-empty strong{color:#1f2d45}
+.ai-chat-empty p{margin:0;max-width:450px;font-size:13px;line-height:1.55}
+.ai-chat-message{max-width:min(92%,780px);padding:14px;border-radius:14px;background:#fff;border:1px solid #e1e7ef;box-shadow:0 3px 12px rgba(22,36,58,.035)}
+.ai-chat-message.user{justify-self:end;background:#eef4fb;border-color:#d6e2f0}
+.ai-chat-message.assistant{justify-self:start}
+.ai-chat-message-label{font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#65758d;margin-bottom:7px}
+.ai-chat-message-content{white-space:pre-wrap;line-height:1.65;color:#1c2b43;font-size:14px;overflow-wrap:anywhere}
+.ai-chat-source-list{display:grid;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid #e6ebf2}
+.ai-chat-source-list>strong{font-size:12px;color:#33435c}
+.ai-chat-source{display:grid;gap:4px;padding:10px;border-radius:10px;background:#f7f9fc;border:1px solid #e5ebf3}
+.ai-chat-source b{font-size:12px;color:#23324b}
+.ai-chat-source span,.ai-chat-source small{display:block;color:#62738b;font-size:11px;line-height:1.45}
+.ai-chat-source a{font-size:11px;color:#2467a8;text-decoration:none}
+.ai-chat-answer-actions{display:flex;align-items:center;gap:10px;margin-top:10px}
+.ai-chat-answer-actions button{padding:6px 10px}
+.ai-chat-answer-actions button:disabled{opacity:.55;cursor:wait}
+.ai-chat-answer-actions span{font-size:10px;color:#728198}
+.ai-chat-disclaimer{font-size:11px;color:#7c5f29;line-height:1.5;margin:10px 0 0}
+.ai-chat-limitations{margin-top:8px;font-size:11px;color:#64748b}
+.ai-chat-limitations ul{padding-left:18px;line-height:1.45}
+.ai-chat-thinking{display:flex;align-items:center;gap:8px;color:#64748b;font-size:12px;padding:7px}
+.ai-chat-error{padding:10px 12px;border:1px solid #f0c9c9;border-radius:10px;background:#fff5f5;color:#a33d3d;font-size:12px;line-height:1.5}
+.ai-chat-composer{border:1px solid #dfe5ed;border-radius:15px;background:#fff;padding:12px;display:grid;gap:9px}
+.ai-chat-composer textarea,.lawyer-recommender-form textarea{width:100%;resize:vertical;min-height:72px;border:0;outline:none;font:inherit;color:#1f2d45;background:transparent}
+.ai-chat-composer textarea::placeholder,.lawyer-recommender-form textarea::placeholder{color:#9aa6b6}
+.ai-chat-composer-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid #edf0f4;padding-top:9px}
+.ai-chat-composer-footer span{font-size:10px;color:#8591a2}
+.ai-chat-composer-footer button,.lawyer-recommender-filters button{border:0;background:#182b45;color:white;border-radius:9px;padding:10px 14px;font-weight:700;font-size:12px;cursor:pointer}
+.ai-chat-composer-footer button:disabled,.lawyer-recommender-filters button:disabled{opacity:.45;cursor:not-allowed}
+.ai-chat-legal-note{margin:0;color:#7b6a47;font-size:11px;line-height:1.6}
+.lawyer-recommender{display:grid;gap:13px;padding:18px;margin:16px 0 20px;border:1px solid #e0e7ef;border-radius:15px;background:#f9fbfd}
+.lawyer-recommender-form{display:grid;gap:12px}
+.lawyer-recommender-form label,.lawyer-recommender-filters label{display:grid;gap:6px;font-size:12px;font-weight:700;color:#4e5d73}
+.lawyer-recommender-form textarea,.lawyer-recommender-filters select{border:1px solid #dce3eb;border-radius:9px;padding:10px 11px;background:#fff;font:inherit;color:#25334a;min-width:0}
+.lawyer-recommender-filters{display:grid;grid-template-columns:1fr 1fr auto;align-items:end;gap:10px}
+.lawyer-recommend-results{display:grid;gap:9px}
+.lawyer-recommend-results>p{margin:0;font-size:12px;color:#46566d}
+.lawyer-recommend-card{padding:12px;border:1px solid #dce5ef;border-radius:10px;background:#fff}
+.lawyer-recommend-card-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.lawyer-recommend-card-top strong{color:#1f2d45;font-size:13px}
+.lawyer-recommend-card-top span{font-size:10px;border-radius:99px;padding:4px 7px;background:#fff3d9;color:#865b12}
+.lawyer-recommend-card p{margin:6px 0;font-size:12px;color:#54647b}
+.lawyer-recommend-card small{font-size:10px;color:#6b7a90}
+@media(max-width:650px){.ai-chat-message{max-width:100%}.ai-chat-intro{display:grid}.ai-chat-composer-footer{align-items:flex-end}.lawyer-recommender-filters{grid-template-columns:1fr}.ai-chat-transcript{padding:10px;max-height:520px}}

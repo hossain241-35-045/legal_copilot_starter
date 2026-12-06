@@ -6,11 +6,13 @@ on:
       - main
       - feature/lawyer-directory-privacy
       - feature/forgot-password-email-otp
+      - feature/ai-legal-assistant-upgrade
   pull_request:
     branches:
       - main
       - feature/lawyer-directory-privacy
       - feature/forgot-password-email-otp
+      - feature/ai-legal-assistant-upgrade
 
 permissions:
   contents: read
@@ -39,6 +41,9 @@ jobs:
 
       - name: Install backend and test dependencies
         run: python -m pip install -r requirements-dev.txt
+
+      - name: Compile backend modules and ingestion script
+        run: python -m compileall -q app scripts
 
       - name: Run API regression tests
         env:

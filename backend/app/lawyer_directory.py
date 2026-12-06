@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
@@ -86,6 +86,118 @@ def list_lawyers(
         statement.order_by(LawyerProfile.fee_amount.asc(), LawyerProfile.experience_years.desc())
     ).all()
     return [serialize_lawyer(item) for item in lawyers]
+
+
+
+
+class LawyerRecommendRequest(BaseModel):
+    problem: str = Field(min_length=8, max_length=2000)
+    district: str | None = Field(default=None, max_length=80)
+    mode: str | None = Field(default=None, max_length=30)
+
+
+ISSUE_TAXONOMY = {
+    "Family Law": {
+        "en": {"divorce", "marriage", "maintenance", "custody", "dowry", "wife", "husband", "child"},
+        "bn": {"বিবাহ", "বিয়ে", "তালাক", "ভরণপোষণ", "স্ত্রী", "স্বামী", "সন্তান", "দেনমোহর", "যৌতুক"},
+    },
+    "Property Law": {
+        "en": {"land", "property", "tenant", "rent", "landlord", "lease", "possession", "deed", "eviction"},
+        "bn": {"জমি", "সম্পত্তি", "ভাড়া", "বাড়িওয়ালা", "ভাড়াটিয়া", "ভাড়াটিয়া", "দখল", "দলিল", "উচ্ছেদ"},
+    },
+    "Criminal Law": {
+        "en": {"arrest", "police", "fir", "bail", "theft", "assault", "murder", "criminal", "fraud"},
+        "bn": {"গ্রেফতার", "পুলিশ", "জিডি", "এফআইআর", "জামিন", "চুরি", "মারধর", "হত্যা", "ফৌজদারি"},
+    },
+    "Employment Law": {
+        "en": {"salary", "wage", "fired", "termination", "job", "labour", "employer", "worker"},
+        "bn": {"বেতন", "চাকরি", "বরখাস্ত", "শ্রমিক", "মজুরি", "নিয়োগ", "নিয়োগ"},
+    },
+    "Company Law": {
+        "en": {"company", "business", "partnership", "contract", "commercial", "shareholder"},
+        "bn": {"কোম্পানি", "ব্যবসা", "অংশীদার", "চুক্তি", "শেয়ার", "শেয়ার"},
+    },
+    "Consumer Rights": {
+        "en": {"consumer", "refund", "product", "service", "warranty", "seller"},
+        "bn": {"ভোক্তা", "ফেরত", "পণ্য", "সেবা", "প্রতারণা", "বিক্রেতা"},
+    },
+}
+
+
+@router.post("/recommend")
+def recommend_lawyers(
+    request: LawyerRecommendRequest,
+    db: Session = Depends(get_db),
+):
+    """Match a described issue to directory expertise; demo profiles remain visibly unverified."""
+    problem = request.problem.lower()
+    category_scores: list[tuple[str, int, list[str]]] = []
+    for category, groups in ISSUE_TAXONOMY.items():
+        matched = sorted(
+            term for term in (groups["en"] | groups["bn"])
+            if term.lower() in problem
+        )
+        if matched:
+            category_scores.append((category, len(matched), matched))
+
+    if not category_scores:
+        return {
+            "status": "needs_more_detail",
+            "category": None,
+            "suggestions": [],
+            "message": (
+                "The system could not confidently classify this issue. Add a few details "
+                "such as whether it concerns land, rent, family, criminal procedure, employment or business."
+            ),
+        }
+
+    category_scores.sort(key=lambda item: item[1], reverse=True)
+    top_categories = {item[0] for item in category_scores[:2]}
+    profiles = db.scalars(
+        select(LawyerProfile).where(LawyerProfile.is_active.is_(True))
+    ).all()
+
+    ranked = []
+    for lawyer in profiles:
+        expertise_text = lawyer.expertise.lower()
+        score = sum(
+            1 for category in top_categories
+            if category.lower() in expertise_text
+            or any(
+                term.lower() in expertise_text
+                for group in ISSUE_TAXONOMY[category].values()
+                for term in group
+            )
+        )
+        if score and request.district and lawyer.district.lower() != request.district.lower():
+            score -= 1
+        if score and request.mode and request.mode.lower() not in lawyer.consultation_modes.lower():
+            score -= 1
+        if score > 0:
+            ranked.append((score, lawyer))
+
+    ranked.sort(key=lambda item: (-item[0], item[1].fee_amount, -item[1].experience_years))
+    selected = ranked[:3]
+    return {
+        "status": "demo_matches" if selected and all(item[1].is_demo for item in selected) else "matches_found",
+        "category": [item[0] for item in category_scores[:2]],
+        "matched_terms": sorted({term for _, _, terms in category_scores[:2] for term in terms}),
+        "suggestions": [
+            {
+                **serialize_lawyer(lawyer).model_dump(),
+                "match_reason": "Profile expertise overlaps with the issue category: "
+                    + ", ".join(sorted(top_categories)),
+                "is_demo": lawyer.is_demo,
+            }
+            for _, lawyer in selected
+        ],
+        "notice": (
+            "Current directory records are fictional demonstration profiles and are not real or verified lawyers. "
+            "Do not contact or rely on these entries. Real recommendations require a verified advocate directory."
+            if selected and all(item[1].is_demo for item in selected)
+            else "Check current enrolment, identity, practice area and availability directly before engaging any lawyer."
+        ),
+    }
 
 
 @router.get("/{lawyer_id}", response_model=LawyerOut)

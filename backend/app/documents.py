@@ -15,7 +15,32 @@ router = APIRouter(prefix="/api/documents", tags=["Document assistant"])
 
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 MAX_EXTRACTED_CHARS = 60000
-ALLOWED_EXTENSIONS = {".pdf", ".docx", ".txt"}
+ALLOWED_EXTENSIONS = {".pdf", ".docx", ".txt", ".jpg", ".jpeg", ".png"}
+
+
+
+
+def _google_vision_text(image_bytes: bytes) -> str:
+    """Recognize printed or handwritten Bangla/English text through Cloud Vision."""
+    try:
+        from google.cloud import vision
+        client = vision.ImageAnnotatorClient()
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "OCR is not configured. Install google-cloud-vision and configure "
+                "Google Cloud Application Default Credentials before uploading scanned or image files."
+            ),
+        ) from exc
+
+    response = client.document_text_detection(
+        image=vision.Image(content=image_bytes),
+        image_context=vision.ImageContext(language_hints=["bn", "en"]),
+    )
+    if response.error.message:
+        raise HTTPException(status_code=502, detail="The OCR service could not process this page.")
+    return (response.full_text_annotation.text or "").strip()
 
 
 def _extract_text(filename: str, content: bytes) -> tuple[str, str]:
@@ -31,8 +56,32 @@ def _extract_text(filename: str, content: bytes) -> tuple[str, str]:
             if reader.is_encrypted:
                 raise HTTPException(status_code=422, detail="Password-protected PDFs are not supported.")
             pages = reader.pages[:50]
-            text = "\n".join(page.extract_text() or "" for page in pages)
-            file_type = "PDF"
+            page_texts = []
+            used_ocr = False
+            for page_index, page in enumerate(pages):
+                page_text = page.extract_text() or ""
+                if not page_text.strip():
+                    # A PDF can mix digitally-generated and scanned pages.
+                    # OCR just the scanned page instead of skipping it.
+                    try:
+                        import fitz
+                        with fitz.open(stream=content, filetype="pdf") as rendered_pdf:
+                            if page_index < min(len(rendered_pdf), 10):
+                                pixmap = rendered_pdf.load_page(page_index).get_pixmap(
+                                    matrix=fitz.Matrix(2, 2), alpha=False
+                                )
+                                page_text = _google_vision_text(pixmap.tobytes("png"))
+                                used_ocr = used_ocr or bool(page_text)
+                    except HTTPException:
+                        raise
+                    except ImportError as exc:
+                        raise HTTPException(
+                            status_code=503,
+                            detail="Scanned PDF OCR requires PyMuPDF. Install backend requirements and retry.",
+                        ) from exc
+                page_texts.append(page_text)
+            text = "\n".join(page_texts)
+            file_type = "PDF (OCR)" if used_ocr else "PDF"
         elif extension == ".docx":
             if not content.startswith(b"PK"):
                 raise HTTPException(status_code=400, detail="The uploaded file does not look like a valid DOCX document.")
@@ -45,7 +94,10 @@ def _extract_text(filename: str, content: bytes) -> tuple[str, str]:
             ]
             text = "\n".join(paragraphs + table_text)
             file_type = "DOCX"
-        else:
+        elif extension in {".jpg", ".jpeg", ".png"}:
+            text = _google_vision_text(content)
+            file_type = extension.lstrip(".").upper() + " (OCR)"
+        elif extension == ".txt":
             text = content.decode("utf-8-sig")
             file_type = "TXT"
     except HTTPException:
@@ -56,7 +108,7 @@ def _extract_text(filename: str, content: bytes) -> tuple[str, str]:
     text = re.sub(r"[\t\r ]+", " ", text)
     text = re.sub(r"\n{3,}", "\n\n", text).strip()
     if not text:
-        detail = "No selectable text was found. Scanned PDFs and image-only files need OCR, which this prototype does not include."
+        detail = "No readable text was found. Try a clearer, well-lit scan or image with the page upright and in focus."
         raise HTTPException(status_code=422, detail=detail)
     if len(text) > MAX_EXTRACTED_CHARS:
         text = text[:MAX_EXTRACTED_CHARS]
@@ -120,11 +172,12 @@ async def analyze_document(
         "summary": summary[:1800],
         "key_points": key_points,
         "review_flags": _review_flags(text),
-        "processing_note": "The application does not retain the upload after this request or save it to the database or permanent document storage. The multipart upload layer may use temporary spool storage while handling the request.",
+        "processing_note": ("OCR was used to read a scanned page or image. Bengali handwriting recognition is experimental and must be proofread. " if "(OCR)" in file_type else "") + "The application does not retain the upload after this request or save it to permanent document storage.",
         "limitations": [
             "This is extractive text processing, not an AI-generated legal opinion.",
             "Flags are keyword-based review prompts, not findings that a clause is illegal or risky.",
-            "Scanned/image-only PDF OCR is not supported.",
+            "For Bengali handwriting, OCR quality is experimental; proofread names, dates, numbers and legal terms before relying on the extracted text.",
+            "Scanned PDF OCR is limited to the first 10 pages; native text PDFs can use the first 50 pages.",
             "Only the first 50 PDF pages and first 60,000 extracted characters are analysed.",
         ],
         "disclaimer": "For academic demonstration only. Do not upload confidential client material. Ask a qualified lawyer to review the complete document.",
