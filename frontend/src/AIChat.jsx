@@ -99,8 +99,8 @@ export default function AIChat({ authToken, language = 'en' }) {
           <div className="ai-chat-eyebrow">{isBn ? 'বাংলাদেশের আইন · সূত্রভিত্তিক চ্যাট' : 'BANGLADESH LAW · SOURCE-GROUNDED CHAT'}</div>
           <h2>{isBn ? 'আপনার আইনি সমস্যা লিখুন' : 'Describe your legal problem'}</h2>
           <p>{isBn
-            ? 'সহজ ভাষায় সমস্যা লিখুন। সহায়ক প্রশ্ন, প্রাসঙ্গিক আইন ও তথ্যসূত্রসহ উত্তর পাওয়ার চেষ্টা করবে।'
-            : 'Describe the situation in plain language. The assistant can ask follow-up questions and explain retrieved legal sources.'}</p>
+            ? 'বাংলা, ইংরেজি বা বাংলিশে (ইংরেজি অক্ষরে বাংলা) সমস্যা লিখুন। সহায়ক প্রশ্ন, প্রাসঙ্গিক আইন ও তথ্যসূত্রসহ উত্তর পাওয়ার চেষ্টা করবে।'
+            : 'Describe your situation in English, Bangla, or Banglish (Roman Bangla). The assistant can ask follow-up questions and explain retrieved legal sources.'}</p>
         </div>
         <span className="ai-chat-status"><span /> {isBn ? 'AI সহায়ক' : 'AI assistant'}</span>
       </div>
@@ -163,7 +163,7 @@ export default function AIChat({ authToken, language = 'en' }) {
         <textarea
           value={question}
           onChange={(event) => setQuestion(event.target.value)}
-          placeholder={isBn ? 'আপনার আইনি সমস্যা বাংলায় বা ইংরেজিতে লিখুন…' : 'Write your legal question in English or Bangla…'}
+          placeholder={isBn ? 'বাংলা, ইংরেজি বা বাংলিশে আপনার আইনি সমস্যা লিখুন…' : 'Write in English, Bangla, or Banglish (Roman Bangla)…'}
           rows={3}
           maxLength={2000}
           required
