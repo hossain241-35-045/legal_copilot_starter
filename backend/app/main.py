@@ -12,12 +12,14 @@ from pydantic import BaseModel, Field, field_validator
 # Import models before create_all so every table is registered on Base.metadata.
 from app import models as _models
 from app.admin import ensure_environment_admin, router as admin_router
+from app.chatbot import router as chatbot_router
 from app.auth import router as auth_router
 from app.database import Base, SessionLocal, engine, get_db
 from app.documents import router as documents_router
 from app.history import router as history_router
 from app.lawyer_directory import router as lawyer_router, seed_demo_lawyers
 from app.retrieval import load_sources, retrieve_passages
+from app.voice import router as voice_router
 
 
 @asynccontextmanager
@@ -50,6 +52,8 @@ app.include_router(lawyer_router)
 app.include_router(history_router)
 app.include_router(documents_router)
 app.include_router(admin_router)
+app.include_router(chatbot_router)
+app.include_router(voice_router)
 
 
 DISCLAIMER = (
