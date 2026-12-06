@@ -6,11 +6,13 @@ on:
       - main
       - feature/lawyer-directory-privacy
       - feature/forgot-password-email-otp
+      - feature/ai-legal-assistant-upgrade
   pull_request:
     branches:
       - main
       - feature/lawyer-directory-privacy
       - feature/forgot-password-email-otp
+      - feature/ai-legal-assistant-upgrade
 
 permissions:
   contents: read
