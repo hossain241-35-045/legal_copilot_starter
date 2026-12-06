@@ -549,3 +549,94 @@ def test_user_cannot_claim_admin_role_even_when_registration_includes_extra_fiel
         headers={"Authorization": f"Bearer {token}"},
     )
     assert response.status_code == 403
+
+
+def test_ai_chat_requires_login_and_returns_insufficient_source_without_hallucinating(client, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    unauthenticated = client.post(
+        "/api/chat/ask",
+        json={"question": "Explain criminal sentencing procedure in Bangladesh."},
+    )
+    assert unauthenticated.status_code == 401
+
+    headers = authenticated_user(client, "chatbot.user@example.com")
+    response = client.post(
+        "/api/chat/ask",
+        headers=headers,
+        json={"question": "Explain criminal sentencing procedure in Bangladesh."},
+    )
+    assert response.status_code == 200
+    assert response.json()["status"] == "insufficient_source"
+    assert response.json()["sources"] == []
+
+
+def test_ai_chat_requires_gemini_configuration_for_retrieved_law(client, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    headers = authenticated_user(client, "chatbot.config@example.com")
+    response = client.post(
+        "/api/chat/ask",
+        headers=headers,
+        json={"question": "What does Section 107 say about registration of a lease?"},
+    )
+    assert response.status_code == 503
+    assert "GEMINI_API_KEY" in response.json()["detail"]
+
+
+def test_voice_endpoint_requires_authentication_and_cloud_configuration(client, monkeypatch):
+    payload = {"text": "Hello", "language": "en-US"}
+    unauthenticated = client.post("/api/voice/synthesize", json=payload)
+    assert unauthenticated.status_code == 401
+
+    monkeypatch.delenv("GOOGLE_CLOUD_PROJECT", raising=False)
+    headers = authenticated_user(client, "voice.config@example.com")
+    response = client.post(
+        "/api/voice/synthesize",
+        headers=headers,
+        json=payload,
+    )
+    assert response.status_code == 503
+
+
+def test_issue_based_lawyer_recommendation_is_explicit_about_demo_profiles(client):
+    response = client.post(
+        "/api/lawyers/recommend",
+        json={
+            "problem": "My landlord is refusing to return my rent deposit and threatens eviction.",
+            "district": "Dhaka",
+            "mode": "Online",
+        },
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["category"][0] == "Property Law"
+    assert data["suggestions"]
+    assert all(item["is_demo"] is True for item in data["suggestions"])
+    assert "fictional demonstration profiles" in data["notice"]
+
+
+def test_issue_based_lawyer_recommendation_asks_for_more_detail_when_unclear(client):
+    response = client.post(
+        "/api/lawyers/recommend",
+        json={"problem": "I have a problem and need help."},
+    )
+    assert response.status_code == 200
+    assert response.json()["status"] == "needs_more_detail"
+    assert response.json()["suggestions"] == []
+
+
+def test_document_assistant_accepts_image_upload_but_requires_ocr_configuration(client):
+    headers = authenticated_user(client, "ocr.config@example.com")
+    # Tiny PNG signature/content is enough to reach the OCR adapter. The adapter
+    # must return a clear configuration response when Vision credentials are absent.
+    png = (
+        b"\x89PNG\r\n\x1a\n"
+        b"\x00\x00\x00\rIHDR"
+        b"\x00\x00\x00\x01\x00\x00\x00\x01"
+        b"\x08\x02\x00\x00\x00\x90wS\xde"
+    )
+    response = client.post(
+        "/api/documents/analyze",
+        headers=headers,
+        files={"file": ("handwritten-note.png", png, "image/png")},
+    )
+    assert response.status_code in (422, 503)
