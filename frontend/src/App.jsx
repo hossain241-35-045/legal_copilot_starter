@@ -1151,7 +1151,7 @@ export default function App() {
           <form className="document-form" onSubmit={analyzeDocument}>
             <label htmlFor="document-file">Choose a document</label>
             <input key={documentInputKey} id="document-file" type="file" accept=".pdf,.docx,.txt,.jpg,.jpeg,.png,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,image/jpeg,image/png" onChange={(event) => { setDocumentFile(event.target.files?.[0] || null); setDocumentResult(null); setDocumentError(''); }} />
-            <div className="form-footer"><span>{documentFile ? documentFile.name + ' · ' + Math.ceil(documentFile.size / 1024) + ' KB' : 'Supported formats: PDF, DOCX and TXT'}</span><button className="primary-button" type="submit" disabled={documentBusy || !documentFile}>{documentBusy ? 'Analysing...' : 'Analyse document'} <span>→</span></button></div>
+            <div className="form-footer"><span>{documentFile ? documentFile.name + ' · ' + Math.ceil(documentFile.size / 1024) + ' KB' : 'Supported formats: PDF, DOCX, TXT, JPG and PNG'}</span><button className="primary-button" type="submit" disabled={documentBusy || !documentFile}>{documentBusy ? 'Analysing...' : 'Analyse document'} <span>→</span></button></div>
           </form>
           {!authToken && <p className="small-muted">Sign in from the private history section before using this tool.</p>}
           {documentError && <div role="alert" className="error-box">{documentError}</div>}
